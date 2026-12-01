@@ -165,6 +165,25 @@ func recordCloudflareMetrics(
 		))
 	}
 
+	topClientGauge, err := meter.Int64Gauge(
+		"cloudflare.http.top_client_requests",
+		metric.WithDescription("Top 15m HTTP requests by client IP, country, host, path, user-agent, and status"),
+		metric.WithUnit("{request}"),
+	)
+	if err != nil {
+		return err
+	}
+	for _, c := range cf.TopClients {
+		topClientGauge.Record(ctx, c.Requests, metric.WithAttributes(
+			attribute.String("client.ip", c.ClientIP),
+			attribute.String("client.country", c.Country),
+			attribute.String("http.host", c.Host),
+			attribute.String("http.path", c.Path),
+			attribute.String("user_agent", c.UserAgent),
+			attribute.Int64("http.status_code", c.StatusCode),
+		))
+	}
+
 	return nil
 }
 

@@ -26,6 +26,9 @@ func TestFetchSnapshotParsesWorkersPagesAndHTTP(t *testing.T) {
 						],
 						"httpByHost": [
 							{"count": 450, "dimensions": {"clientRequestHTTPHost": "app.example.com", "edgeResponseStatus": 200}}
+						],
+						"topClients": [
+							{"count": 300, "dimensions": {"clientIP": "198.51.100.1", "clientCountryName": "KW", "clientRequestHTTPHost": "app.example.com", "clientRequestPath": "/login", "userAgent": "Mozilla/5.0", "edgeResponseStatus": 200}}
 						]
 					}]
 				}
@@ -49,8 +52,8 @@ func TestFetchSnapshotParsesWorkersPagesAndHTTP(t *testing.T) {
 	if snap.TotalDailyRequests() != 89200 {
 		t.Fatalf("expected 89200 total requests, got %d", snap.TotalDailyRequests())
 	}
-	if len(snap.Scripts) != 2 || len(snap.HostTraffic) != 1 {
-		t.Fatalf("unexpected slice lengths: scripts=%d traffic=%d", len(snap.Scripts), len(snap.HostTraffic))
+	if len(snap.Scripts) != 2 || len(snap.HostTraffic) != 1 || len(snap.TopClients) != 1 {
+		t.Fatalf("unexpected slice lengths: scripts=%d traffic=%d clients=%d", len(snap.Scripts), len(snap.HostTraffic), len(snap.TopClients))
 	}
 }
 

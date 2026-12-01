@@ -46,6 +46,21 @@ query AccountDailyUsage(
         count
         dimensions { clientRequestHTTPHost edgeResponseStatus }
       }
+      topClients: httpRequestsAdaptiveGroups(
+        limit: 15,
+        filter: {datetime_geq: $recentStart, datetime_leq: $dayEnd},
+        orderBy: [count_DESC]
+      ) {
+        count
+        dimensions {
+          clientIP
+          clientCountryName
+          clientRequestHTTPHost
+          clientRequestPath
+          userAgent
+          edgeResponseStatus
+        }
+      }
     }
   }
 }`
@@ -66,10 +81,22 @@ type HostStatusCount struct {
 	Requests   int64
 }
 
+// ClientTraffic holds top recent HTTP traffic breakdown by IP, country, host, path, user-agent, and status.
+type ClientTraffic struct {
+	ClientIP   string
+	Country    string
+	Host       string
+	Path       string
+	UserAgent  string
+	StatusCode int64
+	Requests   int64
+}
+
 // Snapshot aggregates Cloudflare account usage for the current UTC day and last-15m HTTP traffic.
 type Snapshot struct {
 	Scripts     []ScriptUsage
 	HostTraffic []HostStatusCount
+	TopClients  []ClientTraffic
 }
 
 // TotalDailyRequests returns total Workers and Pages Functions requests in the snapshot.
@@ -85,9 +112,10 @@ type graphQLResponse struct {
 	Data struct {
 		Viewer struct {
 			Accounts []struct {
-				Workers []scriptRow `json:"workersInvocationsAdaptive"`
-				Pages   []scriptRow `json:"pagesFunctionsInvocationsAdaptiveGroups"`
-				HTTP    []httpRow   `json:"httpByHost"`
+				Workers    []scriptRow    `json:"workersInvocationsAdaptive"`
+				Pages      []scriptRow    `json:"pagesFunctionsInvocationsAdaptiveGroups"`
+				HTTP       []httpRow      `json:"httpByHost"`
+				TopClients []topClientRow `json:"topClients"`
 			} `json:"accounts"`
 		} `json:"viewer"`
 	} `json:"data"`
@@ -112,6 +140,18 @@ type httpRow struct {
 	Dimensions struct {
 		Host   string `json:"clientRequestHTTPHost"`
 		Status int64  `json:"edgeResponseStatus"`
+	} `json:"dimensions"`
+}
+
+type topClientRow struct {
+	Count      int64 `json:"count"`
+	Dimensions struct {
+		ClientIP  string `json:"clientIP"`
+		Country   string `json:"clientCountryName"`
+		Host      string `json:"clientRequestHTTPHost"`
+		Path      string `json:"clientRequestPath"`
+		UserAgent string `json:"userAgent"`
+		Status    int64  `json:"edgeResponseStatus"`
 	} `json:"dimensions"`
 }
 
@@ -216,5 +256,29 @@ func FetchSnapshot(
 		})
 	}
 
-	return Snapshot{Scripts: scripts, HostTraffic: traffic}, nil
+	topClients := make([]ClientTraffic, 0, len(acc.TopClients))
+	for _, c := range acc.TopClients {
+		ua := c.Dimensions.UserAgent
+		if len(ua) > 120 {
+			ua = ua[:120]
+		}
+		topClients = append(topClients, ClientTraffic{
+			ClientIP:   fallbackStr(c.Dimensions.ClientIP, "unknown"),
+			Country:    fallbackStr(c.Dimensions.Country, "unknown"),
+			Host:       fallbackStr(c.Dimensions.Host, "unknown"),
+			Path:       fallbackStr(c.Dimensions.Path, "/"),
+			UserAgent:  fallbackStr(ua, "(empty)"),
+			StatusCode: c.Dimensions.Status,
+			Requests:   c.Count,
+		})
+	}
+
+	return Snapshot{Scripts: scripts, HostTraffic: traffic, TopClients: topClients}, nil
+}
+
+func fallbackStr(v, def string) string {
+	if strings.TrimSpace(v) == "" {
+		return def
+	}
+	return v
 }

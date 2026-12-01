@@ -24,6 +24,9 @@ func TestRecordMetricsExportsExpectedGauges(t *testing.T) {
 		HostTraffic: []cloudflare.HostStatusCount{
 			{Host: "app.example.com", StatusCode: 200, Requests: 120},
 		},
+		TopClients: []cloudflare.ClientTraffic{
+			{ClientIP: "198.51.100.1", Country: "KW", Host: "app.example.com", Path: "/login", UserAgent: "Mozilla/5.0", StatusCode: 200, Requests: 95},
+		},
 	}
 	statuses := []statuspage.Snapshot{
 		{
@@ -58,6 +61,7 @@ func TestRecordMetricsExportsExpectedGauges(t *testing.T) {
 		"cloudflare.workers_pages.daily_limit_usage_percent",
 		"cloudflare.script.daily_requests",
 		"cloudflare.http.recent_requests",
+		"cloudflare.http.top_client_requests",
 		"external_provider.status_severity",
 		"external_provider.component_severity",
 	} {

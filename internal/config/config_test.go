@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestFromEnvDefaultsAndValidation(t *testing.T) {
 	t.Setenv("CLOUDFLARE_API_TOKEN", "")
@@ -32,5 +36,23 @@ func TestFromEnvInvalidValues(t *testing.T) {
 	t.Setenv("CLOUDFLARE_DAILY_REQUEST_LIMIT", "-5")
 	if _, err := FromEnv(); err == nil {
 		t.Fatal("expected error for negative daily limit")
+	}
+}
+
+func TestFromEnvReadsVaultSecretsJSONFile(t *testing.T) {
+	tmp := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(tmp, []byte(`{"CLOUDFLARE_API_TOKEN":"tok-file","CLOUDFLARE_ACCOUNT_ID":"acc-file"}`), 0o600); err != nil {
+		t.Fatalf("write temp secrets file: %v", err)
+	}
+	t.Setenv("VAULT_SECRETS_FILE", tmp)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
+
+	cfg, err := FromEnv()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.CloudflareAPIToken != "tok-file" || cfg.CloudflareAccountID != "acc-file" {
+		t.Fatalf("unexpected credentials from file: %+v", cfg)
 	}
 }

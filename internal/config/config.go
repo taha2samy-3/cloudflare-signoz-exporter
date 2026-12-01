@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -13,6 +14,7 @@ const (
 	DefaultHTTPTimeout       = 15 * time.Second
 	DefaultOTLPEndpointURL   = "http://signoz-otel-collector.platform.svc.cluster.local:4318/v1/metrics"
 	DefaultServiceName       = "cloudflare-signoz-exporter"
+	DefaultSecretsFile       = "/vault/secrets/config.json"
 )
 
 // Config holds runtime settings loaded strictly from environment variables.
@@ -26,14 +28,48 @@ type Config struct {
 	HTTPTimeout         time.Duration
 }
 
-// FromEnv loads and validates Config from the process environment.
+func loadSecretsFile(path string) (map[string]string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read secrets file %s: %w", path, err)
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return nil, fmt.Errorf("parse secrets file %s: %w", path, err)
+	}
+	return parsed, nil
+}
+
+func getSetting(secrets map[string]string, key string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	if secrets != nil {
+		return strings.TrimSpace(secrets[key])
+	}
+	return ""
+}
+
+// FromEnv loads and validates Config from the process environment (with optional Vault JSON file fallback).
 func FromEnv() (Config, error) {
-	token := strings.TrimSpace(os.Getenv("CLOUDFLARE_API_TOKEN"))
+	secretsPath := strings.TrimSpace(os.Getenv("VAULT_SECRETS_FILE"))
+	if secretsPath == "" {
+		secretsPath = DefaultSecretsFile
+	}
+	secrets, err := loadSecretsFile(secretsPath)
+	if err != nil {
+		return Config{}, err
+	}
+
+	token := getSetting(secrets, "CLOUDFLARE_API_TOKEN")
 	if token == "" {
 		return Config{}, fmt.Errorf("missing required environment variable: CLOUDFLARE_API_TOKEN")
 	}
 
-	accountID := strings.TrimSpace(os.Getenv("CLOUDFLARE_ACCOUNT_ID"))
+	accountID := getSetting(secrets, "CLOUDFLARE_ACCOUNT_ID")
 	if accountID == "" {
 		return Config{}, fmt.Errorf("missing required environment variable: CLOUDFLARE_ACCOUNT_ID")
 	}

@@ -43,7 +43,7 @@ query AccountDailyUsage(
       }
       httpByHost: httpRequestsAdaptiveGroups(
         limit: 25,
-        filter: {datetime_geq: $recentStart, datetime_leq: $dayEnd},
+        filter: {datetime_geq: $recentStart, datetime_leq: $dayEnd, requestSource: "eyeball"},
         orderBy: [count_DESC]
       ) {
         count
@@ -51,7 +51,7 @@ query AccountDailyUsage(
       }
       topClients: httpRequestsAdaptiveGroups(
         limit: 15,
-        filter: {datetime_geq: $recentStart, datetime_leq: $dayEnd},
+        filter: {datetime_geq: $recentStart, datetime_leq: $dayEnd, requestSource: "eyeball"},
         orderBy: [count_DESC]
       ) {
         count

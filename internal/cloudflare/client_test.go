@@ -68,3 +68,44 @@ func TestFetchSnapshotSurfacesGraphQLErrors(t *testing.T) {
 		t.Fatal("expected error when GraphQL returns errors")
 	}
 }
+
+func TestFetchPagesScriptNamesAndResolve(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/accounts/acc-123/pages/projects" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"success": true,
+			"result": [
+				{
+					"name": "ktech-crm-2",
+					"production_script_name": "pages-worker--7300000-production",
+					"preview_script_name": "pages-worker--7300000-preview"
+				}
+			],
+			"result_info": {"page": 1, "total_pages": 1}
+		}`))
+	}))
+	defer srv.Close()
+
+	names, err := FetchPagesScriptNames(context.Background(), srv.Client(), srv.URL, "test-token", "acc-123")
+	if err != nil {
+		t.Fatalf("FetchPagesScriptNames failed: %v", err)
+	}
+	scripts := []ScriptUsage{
+		{Kind: "pages_function", ScriptName: "pages-worker--7300000-production"},
+		{Kind: "pages_function", ScriptName: "pages-worker--7300000-preview"},
+		{Kind: "worker", ScriptName: "api-worker"},
+	}
+	ResolveScriptNames(scripts, names)
+	if scripts[0].ScriptName != "ktech-crm-2" {
+		t.Fatalf("expected ktech-crm-2, got %s", scripts[0].ScriptName)
+	}
+	if scripts[1].ScriptName != "ktech-crm-2 (preview)" {
+		t.Fatalf("expected ktech-crm-2 (preview), got %s", scripts[1].ScriptName)
+	}
+	if scripts[2].ScriptName != "api-worker" {
+		t.Fatalf("expected api-worker, got %s", scripts[2].ScriptName)
+	}
+}

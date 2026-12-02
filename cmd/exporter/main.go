@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -46,6 +47,18 @@ func main() {
 		hadErr = true
 		logger.Error("failed to fetch cloudflare analytics", "error", err)
 	} else {
+		for _, s := range snap.Scripts {
+			if strings.HasPrefix(s.ScriptName, "pages-worker--") {
+				if pageNames, err := cloudflare.FetchPagesScriptNames(
+					ctx, httpClient, cloudflare.DefaultRESTURL, cfg.CloudflareAPIToken, cfg.CloudflareAccountID,
+				); err != nil {
+					logger.Warn("failed to resolve cloudflare pages project names", "error", err)
+				} else {
+					cloudflare.ResolveScriptNames(snap.Scripts, pageNames)
+				}
+				break
+			}
+		}
 		cfSnap = &snap
 		logger.Info(
 			"fetched cloudflare usage",

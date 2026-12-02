@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-const DefaultGraphQLURL = "https://api.cloudflare.com/client/v4/graphql"
+const (
+	DefaultGraphQLURL = "https://api.cloudflare.com/client/v4/graphql"
+	DefaultRESTURL    = "https://api.cloudflare.com/client/v4"
+)
 
 const accountUsageQuery = `
 query AccountDailyUsage(
@@ -281,4 +284,92 @@ func fallbackStr(v, def string) string {
 		return def
 	}
 	return v
+}
+
+type pagesProjectsResponse struct {
+	Success bool `json:"success"`
+	Result  []struct {
+		Name                 string `json:"name"`
+		ProductionScriptName string `json:"production_script_name"`
+		PreviewScriptName    string `json:"preview_script_name"`
+	} `json:"result"`
+	ResultInfo struct {
+		Page       int `json:"page"`
+		TotalPages int `json:"total_pages"`
+	} `json:"result_info"`
+	Errors []struct {
+		Message string `json:"message"`
+	} `json:"errors"`
+}
+
+// FetchPagesScriptNames maps Cloudflare internal Pages worker script names
+// (e.g. "pages-worker--7300000-production") to human-readable Pages project names.
+func FetchPagesScriptNames(
+	ctx context.Context,
+	httpClient *http.Client,
+	restBaseURL string,
+	apiToken string,
+	accountID string,
+) (map[string]string, error) {
+	if restBaseURL == "" {
+		restBaseURL = DefaultRESTURL
+	}
+	restBaseURL = strings.TrimRight(restBaseURL, "/")
+	mapping := make(map[string]string)
+
+	for page := 1; ; page++ {
+		url := fmt.Sprintf("%s/accounts/%s/pages/projects?page=%d&per_page=100", restBaseURL, accountID, page)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, fmt.Errorf("build pages projects request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+apiToken)
+
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("execute pages projects request: %w", err)
+		}
+		bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		if readErr != nil {
+			return nil, fmt.Errorf("read pages projects response: %w", readErr)
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("cloudflare pages API HTTP %d: %s", resp.StatusCode, string(bodyBytes))
+		}
+
+		var parsed pagesProjectsResponse
+		if err := json.Unmarshal(bodyBytes, &parsed); err != nil {
+			return nil, fmt.Errorf("decode pages projects response: %w", err)
+		}
+		if !parsed.Success && len(parsed.Errors) > 0 {
+			return nil, fmt.Errorf("cloudflare pages API error: %s", parsed.Errors[0].Message)
+		}
+
+		for _, p := range parsed.Result {
+			if p.Name == "" {
+				continue
+			}
+			if p.ProductionScriptName != "" {
+				mapping[p.ProductionScriptName] = p.Name
+			}
+			if p.PreviewScriptName != "" {
+				mapping[p.PreviewScriptName] = p.Name + " (preview)"
+			}
+		}
+
+		if parsed.ResultInfo.TotalPages <= page || len(parsed.Result) == 0 {
+			break
+		}
+	}
+	return mapping, nil
+}
+
+// ResolveScriptNames replaces internal Pages script IDs with project names when known.
+func ResolveScriptNames(scripts []ScriptUsage, names map[string]string) {
+	for i := range scripts {
+		if resolved, ok := names[scripts[i].ScriptName]; ok && resolved != "" {
+			scripts[i].ScriptName = resolved
+		}
+	}
 }

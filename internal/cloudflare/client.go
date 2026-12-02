@@ -318,7 +318,7 @@ func FetchPagesScriptNames(
 	mapping := make(map[string]string)
 
 	for page := 1; ; page++ {
-		url := fmt.Sprintf("%s/accounts/%s/pages/projects?page=%d&per_page=100", restBaseURL, accountID, page)
+		url := fmt.Sprintf("%s/accounts/%s/pages/projects?page=%d&per_page=10", restBaseURL, accountID, page)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return nil, fmt.Errorf("build pages projects request: %w", err)
